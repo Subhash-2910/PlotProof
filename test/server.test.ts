@@ -17,6 +17,7 @@ const sample: Scan = {
   id: '11111111-2222-3333-4444-555555555555', requestedUrl: 'https://shop.test/', finalUrl: 'https://shop.test/',
   siteDomain: 'shop.test', title: 'Shop', startedAt: '2026-12-30T00:00:00.000Z', watchedMs: 10, status: 'ok',
   statusReason: null, firstPartyRequests: 1, contacts: [contact],
+  policy: null, check: null,
 };
 
 describe('server', () => {
@@ -67,6 +68,26 @@ describe('server', () => {
     assert.equal(bad.status, 400);
     assert.match((await bad.json() as { error: string }).error, /public website/);
     assert.equal((await fetch(`${base}/api/scans/..%2f..%2fpackage`)).status, 404);
+  });
+
+  test('compares a pasted policy and offers a report', async () => {
+    const paste = (id: string, text: string) => fetch(`${base}/api/scans/${id}/policy`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }),
+    });
+    await new ScanStore(dir).save(sample);
+    assert.equal((await paste(sample.id, 'too short')).status, 400);
+    assert.equal((await paste(randomUUID(), 'x')).status, 404);
+    const updated = await (await paste(sample.id, 'We do not use tracking cookies. '.padEnd(500, 'This is our privacy policy. '))).json() as Scan;
+    assert.equal(updated.policy?.source, 'pasted');
+    assert.equal(updated.check?.findings[0]?.status, 'possible-mismatch');
+
+    const report = await fetch(`${base}/api/scans/${sample.id}/report`);
+    assert.match(report.headers.get('content-disposition')!, /datatrail-shop\.test-2026-12-30\.html/);
+    assert.match(await report.text(), /Possible mismatch/);
+
+    const blocked: Scan = { ...sample, id: randomUUID(), status: 'blocked' };
+    await new ScanStore(dir).save(blocked);
+    assert.equal((await paste(blocked.id, 'privacy '.repeat(100))).status, 409);
   });
 
   test('refuses requests that come through another host name', async () => {

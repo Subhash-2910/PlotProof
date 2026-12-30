@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright-core';
 import { parseScanUrl, siteDomain } from './domains.ts';
+import { choosePolicyLink, readPolicyPage } from './policy-page.ts';
 import { Recorder } from './recorder.ts';
-import type { Scan, ScanEvent, ScanStatus } from './types.ts';
+import type { PolicyPage, Scan, ScanEvent, ScanStatus } from './types.ts';
 
 export interface ScanOptions {
   /** How long to watch after the page loads. */
@@ -18,6 +19,7 @@ const MIN_VISIBLE_TEXT = 40;
 
 /**
  * Opens a page in a fresh, temporary Chrome profile and records who it contacts.
+ * If the page links to a privacy policy, that page is opened too, in its own profile.
  * It only watches: it never clicks, types, submits or tries to get past a block.
  */
 export async function scan(input: string, options: ScanOptions = {}): Promise<Scan> {
@@ -37,15 +39,17 @@ export async function scan(input: string, options: ScanOptions = {}): Promise<Sc
     });
     const page = await context.newPage();
     const start = performance.now();
+    let watching = true;
     onEvent?.({ type: 'started', siteDomain: site });
 
     const record = (url: string, method: string, type: string) => {
+      if (!watching) return;
       const contact = recorder.add({ url, method, type, atMs: Math.round(performance.now() - start) });
       if (contact) onEvent?.({ type: 'contact', contact: structuredClone(contact) });
     };
     context.on('request', (request) => {
       // If the address redirects to another domain, that domain is the site being scanned.
-      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+      if (watching && request.isNavigationRequest() && request.frame() === page.mainFrame()) {
         const landed = siteDomain(new URL(request.url()).hostname);
         if (landed && landed !== site) {
           site = landed;
@@ -61,10 +65,14 @@ export async function scan(input: string, options: ScanOptions = {}): Promise<Sc
     let statusReason: string | null = null;
     let title: string | null = null;
     let finalUrl: string | null = null;
+    let policy: PolicyPage | null = null;
+    let watchedMs = 0;
 
     try {
       const response = await page.goto(target.href, { waitUntil: 'domcontentloaded', timeout: loadTimeoutMs });
       await page.waitForTimeout(watchMs);
+      watching = false; // the policy page must not add to what this page did
+      watchedMs = Math.round(performance.now() - start);
       const code = response?.status() ?? 0;
       const landed = new URL(page.url());
       finalUrl = landed.origin + landed.pathname;
@@ -80,6 +88,14 @@ export async function scan(input: string, options: ScanOptions = {}): Promise<Sc
         status = 'blank';
         statusReason = 'The page showed almost no text, so this scan may be incomplete.';
       }
+      if (status === 'ok' || status === 'blank') {
+        const links = await page.evaluate(() =>
+          [...document.querySelectorAll('a[href]')].map((a) => ({ href: (a as HTMLAnchorElement).href, text: a.textContent ?? '' })));
+        const link = choosePolicyLink(links);
+        if (link) onEvent?.({ type: 'reading-policy' });
+        await context.close();
+        policy = await readPolicyPage(browser, link, loadTimeoutMs);
+      }
     } catch (error) {
       status = 'failed';
       statusReason = explain(error);
@@ -92,11 +108,13 @@ export async function scan(input: string, options: ScanOptions = {}): Promise<Sc
       siteDomain: site,
       title,
       startedAt: startedAt.toISOString(),
-      watchedMs: Math.round(performance.now() - start),
+      watchedMs: watchedMs || Math.round(performance.now() - start),
       status,
       statusReason,
       firstPartyRequests: recorder.firstPartyRequests,
       contacts: structuredClone(recorder.contacts()),
+      policy,
+      check: null,
     };
     onEvent?.({ type: 'finished', scan: result });
     return result;
