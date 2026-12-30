@@ -12,6 +12,8 @@ export interface ScanSummary {
   status: Scan['status'];
   outside: number;
   tracking: number;
+  /** Null when the policy was not checked. */
+  mismatches: number | null;
 }
 
 /** Saves each scan as one JSON file, so results can be reopened without visiting the site again. */
@@ -59,6 +61,7 @@ export class ScanStore {
         status: scan.status,
         outside: scan.contacts.length,
         tracking: scan.contacts.filter((contact) => isTracking(contact.category)).length,
+        mismatches: scan.check?.findings.filter((finding) => finding.status === 'possible-mismatch').length ?? null,
       }));
   }
 }

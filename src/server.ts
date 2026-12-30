@@ -2,13 +2,18 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { fileURLToPath } from 'node:url';
+import { createAiReader, type AiReader } from './ai.ts';
+import { checkPolicy } from './check.ts';
 import { InvalidUrlError, parseScanUrl } from './domains.ts';
+import { policyTextProblem } from './policy-page.ts';
+import { renderReport } from './report.ts';
 import { scan as realScan, type ScanOptions } from './scanner.ts';
 import { ScanStore } from './store.ts';
 import type { Scan, ScanEvent } from './types.ts';
 
 const MAX_RUNNING = 2;
-const MAX_BODY = 4096;
+const MAX_URL_BODY = 4096;
+const MAX_POLICY_BODY = 1_000_000;
 const KEEP_JOB_MS = 5 * 60_000;
 
 const PAGES: Record<string, [file: string, type: string]> = {
@@ -28,9 +33,11 @@ interface Job {
 export interface AppOptions {
   store: ScanStore;
   scan?: (url: string, options: ScanOptions) => Promise<Scan>;
+  /** Labels policy sentences. Without one, the basic word rules are used. */
+  ai?: AiReader | null;
 }
 
-export function createApp({ store, scan = realScan }: AppOptions): Server {
+export function createApp({ store, scan = realScan, ai = null }: AppOptions): Server {
   const jobs = new Map<string, Job>();
 
   function start(url: string): string {
@@ -51,6 +58,7 @@ export function createApp({ store, scan = realScan }: AppOptions): Server {
       try {
         // Save first: "finished" then always means the scan can be reopened.
         const result = await scan(url, { onEvent: (event) => event.type !== 'finished' && emit(event) });
+        result.check = await checkPolicy(result, ai);
         await store.save(result);
         emit({ type: 'finished', scan: result });
       } catch (error) {
@@ -85,7 +93,7 @@ export function createApp({ store, scan = realScan }: AppOptions): Server {
       if (!req.headers['content-type']?.startsWith('application/json')) {
         return sendJson(res, 415, { error: 'Send JSON.' });
       }
-      const url = await readUrl(req);
+      const url = await readField(req, 'url', MAX_URL_BODY);
       if (url === null) return sendJson(res, 400, { error: 'Enter a website address.' });
       const target = parseScanUrl(url);
       const running = [...jobs.values()].filter((job) => !job.done).length;
@@ -109,6 +117,39 @@ export function createApp({ store, scan = realScan }: AppOptions): Server {
         job.listeners.add(res);
         res.on('close', () => job.listeners.delete(res));
       }
+      return;
+    }
+
+    const pasted = /^\/api\/scans\/([\da-f-]+)\/policy$/.exec(path);
+    if (req.method === 'POST' && pasted) {
+      if (!req.headers['content-type']?.startsWith('application/json')) {
+        return sendJson(res, 415, { error: 'Send JSON.' });
+      }
+      const found = await store.get(pasted[1]!);
+      if (!found) return sendJson(res, 404, { error: 'Scan not found.' });
+      if (found.status !== 'ok' && found.status !== 'blank') {
+        return sendJson(res, 409, { error: 'The page could not be scanned, so there is nothing to compare.' });
+      }
+      const text = (await readField(req, 'text', MAX_POLICY_BODY))?.trim();
+      const problem = text ? policyTextProblem(text) : 'Paste the text of the privacy policy (up to 1 MB).';
+      if (problem) return sendJson(res, 400, { error: problem });
+      found.policy = { source: 'pasted', url: found.policy?.url ?? null, text: text!, problem: null };
+      found.check = await checkPolicy(found, ai);
+      await store.save(found);
+      return sendJson(res, 200, found);
+    }
+
+    const report = /^\/api\/scans\/([\da-f-]+)\/report$/.exec(path);
+    if (req.method === 'GET' && report) {
+      const found = await store.get(report[1]!);
+      if (!found) return sendJson(res, 404, { error: 'Scan not found.' });
+      res.writeHead(200, {
+        'content-type': 'text/html; charset=utf-8',
+        'content-disposition': `attachment; filename="datatrail-${found.siteDomain.replace(/[^\w.-]/g, '_')}-${found.startedAt.slice(0, 10)}.html"`,
+        'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'",
+        'cache-control': 'no-store',
+      });
+      res.end(renderReport(found));
       return;
     }
 
@@ -139,16 +180,17 @@ function sendEvent(res: ServerResponse, event: ScanEvent): void {
   res.write(`data: ${JSON.stringify(event)}\n\n`);
 }
 
-async function readUrl(req: IncomingMessage): Promise<string | null> {
+/** Reads one text field from a small JSON body. Null when it is missing or the body is too big. */
+async function readField(req: IncomingMessage, field: string, maxBody: number): Promise<string | null> {
   let text = '';
   for await (const chunk of req.setEncoding('utf8')) {
     text += chunk;
-    if (text.length > MAX_BODY) return null;
+    if (text.length > maxBody) return null;
   }
   try {
     const body: unknown = JSON.parse(text);
-    const url = body && typeof body === 'object' && 'url' in body ? body.url : null;
-    return typeof url === 'string' ? url : null;
+    const value = body && typeof body === 'object' ? (body as Record<string, unknown>)[field] : null;
+    return typeof value === 'string' ? value : null;
   } catch {
     return null;
   }
@@ -157,7 +199,9 @@ async function readUrl(req: IncomingMessage): Promise<string | null> {
 if (import.meta.main ?? process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT ?? 4300);
   const store = new ScanStore(fileURLToPath(new URL('../data/scans', import.meta.url)));
-  createApp({ store }).listen(port, '127.0.0.1', () => {
+  const ai = createAiReader(process.env);
+  createApp({ store, ai }).listen(port, '127.0.0.1', () => {
     console.log(`DataTrail is running at http://localhost:${port}`);
+    console.log(`Policy reader: ${ai?.name ?? 'basic word rules (add an AI key to .env for better reading)'}`);
   });
 }

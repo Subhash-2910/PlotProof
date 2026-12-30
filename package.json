@@ -1,15 +1,16 @@
 {
   "name": "datatrail",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
-  "description": "Paste a website. See which outside companies it contacts before you click anything.",
+  "description": "Paste a website. We check whether it does what its privacy policy says.",
   "type": "module",
   "engines": {
     "node": ">=22.18"
   },
   "scripts": {
-    "start": "node src/server.ts",
-    "scan": "node src/cli.ts",
+    "start": "node --env-file-if-exists=.env src/server.ts",
+    "demo": "node demo/demo.ts",
+    "scan": "node --env-file-if-exists=.env src/cli.ts",
     "test": "node --test test/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
