@@ -22,14 +22,28 @@
     <p id="message" role="alert" hidden></p>
 
     <section id="intro">
-      <h1>Who does a website contact before you click anything?</h1>
-      <p>Enter a website above. DataTrail opens it in a temporary Chrome window and only watches. It never clicks, types or signs in.</p>
+      <h1>Does a website do what its privacy policy says?</h1>
+      <p>Enter a website above. DataTrail opens it in a temporary Chrome window, watches who it contacts, then reads its privacy policy and compares the two. It never clicks, types or signs in.</p>
     </section>
 
     <section id="result" hidden aria-labelledby="headline">
       <h1 id="headline" aria-live="polite"></h1>
       <p id="subline"></p>
       <p id="caveat" hidden></p>
+
+      <section id="check" hidden aria-labelledby="check-title">
+        <div class="bar">
+          <h2 id="check-title">Policy and behaviour</h2>
+          <a id="report" download>Download report</a>
+        </div>
+        <p id="check-source"></p>
+        <div id="findings"></div>
+        <form id="paste-form" hidden>
+          <label for="policy-text">Paste the privacy policy text to compare it with this scan</label>
+          <textarea id="policy-text" rows="6"></textarea>
+          <button id="paste-button" type="submit">Compare</button>
+        </form>
+      </section>
 
       <div class="workspace">
         <figure>
@@ -56,8 +70,19 @@
       <p class="note">Contacting a domain shows a connection was made. It does not prove that personal data was sent, or that any rule was broken.</p>
     </section>
 
+    <section id="comparison" hidden aria-labelledby="comparison-title">
+      <h1 id="comparison-title"></h1>
+      <p id="comparison-summary"></p>
+      <div class="scroll"><table id="comparison-table"></table></div>
+      <div id="shared"></div>
+    </section>
+
     <section id="saved" hidden aria-labelledby="saved-title">
-      <h2 id="saved-title">Saved scans</h2>
+      <div class="bar">
+        <h2 id="saved-title">Saved scans</h2>
+        <button id="compare-button" type="button" disabled>Compare sites</button>
+      </div>
+      <p class="hint">Tick two to four scans to compare them.</p>
       <ul id="saved-list"></ul>
     </section>
   </main>

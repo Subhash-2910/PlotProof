@@ -9,6 +9,15 @@ const CATEGORIES = {
   infrastructure: 'Infrastructure',
   unknown: 'Not in our list',
 };
+const STATUS = {
+  'possible-mismatch': 'Possible mismatch',
+  'not-mentioned': 'Not found in policy',
+  unclear: 'Needs a person to judge',
+  consistent: 'No conflict seen',
+  'cannot-check': 'Cannot be checked',
+};
+const DISCLOSURE = { named: 'named in the policy', described: 'use described in the policy', 'not-found': 'not found in the policy' };
+const MAX_COMPARE = 4;
 const TRACKING = new Set(['advertising', 'analytics', 'engagement', 'tag-manager']);
 
 // Slots on the map, filled in order. The outer rings have labels; the middle one holds the overflow.
@@ -26,7 +35,7 @@ const SLOTS = RINGS.flatMap(({ count, rx, ry, label }, ring) =>
 );
 
 /** What is on screen. `contacts` maps domain to contact, in order of arrival. */
-let view = { site: '', status: null, statusReason: null, scanning: false, contacts: new Map(), selected: null };
+let view = { scan: null, site: '', scanning: false, readingPolicy: false, contacts: new Map(), selected: null };
 let stream = null;
 
 function make(tag, props = {}, ...children) {
@@ -44,7 +53,7 @@ function draw(tag, attributes = {}, text) {
 
 const shorten = (text, max) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 const seconds = (ms) => `${(ms / 1000).toFixed(2)} s`;
-const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+const plural = (count, word) => `${count} ${word}${count === 1 ? '' : /(ch|s)$/.test(word) ? 'es' : 's'}`;
 
 function resetMap() {
   const site = draw('g', { class: 'site' });
@@ -98,29 +107,80 @@ function addContact(contact, isNew) {
   $('contacts').append(make('li', {}, button));
 }
 
-function describe({ company, category }) {
-  return company ? `${company}, ${CATEGORIES[category].toLowerCase()}` : CATEGORIES[category];
+function describe({ domain, company, category }) {
+  const use = company ? `${company}, ${CATEGORIES[category].toLowerCase()}` : CATEGORIES[category];
+  const disclosure = view.scan?.check?.disclosures.find((item) => item.domain === domain);
+  return disclosure ? `${use}, ${DISCLOSURE[disclosure.status]}` : use;
 }
 
 function renderHeadline() {
   const contacts = [...view.contacts.values()];
   const tracking = contacts.filter((contact) => TRACKING.has(contact.category)).length;
-  const { site, scanning, status, statusReason } = view;
+  const { site, scanning, scan } = view;
+  const { status, statusReason } = scan ?? {};
+  const mismatches = countMismatches(scan);
+  const contacted = `${plural(contacts.length, 'outside domain')} before any click`;
 
-  if (scanning) {
+  if (scanning && view.readingPolicy) {
+    $('headline').textContent = `Reading the privacy policy of ${site}`;
+    $('subline').textContent = `It contacted ${contacted}. Now comparing that with what the policy says.`;
+  } else if (scanning) {
     $('headline').textContent = `Watching ${site}`;
     $('subline').textContent = `${plural(contacts.length, 'outside domain')} contacted so far. Nothing has been clicked.`;
   } else if (status !== 'ok' && !contacts.length) {
     $('headline').textContent = `Could not scan ${site}`;
     $('subline').textContent = 'This is not a clean result. DataTrail could not see the page properly.';
   } else {
-    $('headline').textContent = `${site} contacted ${plural(contacts.length, 'outside domain')} before any click`;
-    if (!contacts.length) $('subline').textContent = 'Everything the page loaded came from the site itself.';
-    else if (!tracking) $('subline').textContent = 'None of them is on our list of ad, analytics and marketing domains.';
-    else $('subline').textContent = `${tracking} of them ${tracking === 1 ? 'is' : 'are'} mostly used for ads, analytics or marketing.`;
+    $('headline').textContent = mismatches
+      ? `${site} may not match its privacy policy`
+      : `${site} contacted ${contacted}`;
+    const lead = mismatches ? `${plural(mismatches, 'possible mismatch')}. It contacted ${contacted}. ` : '';
+    if (!contacts.length) $('subline').textContent = lead + 'Everything the page loaded came from the site itself.';
+    else if (!tracking) $('subline').textContent = lead + 'None of them is on our list of ad, analytics and marketing domains.';
+    else $('subline').textContent = `${lead}${tracking} of them ${tracking === 1 ? 'is' : 'are'} mostly used for ads, analytics or marketing.`;
   }
   $('caveat').hidden = scanning || !statusReason;
   $('caveat').textContent = statusReason ?? '';
+}
+
+function countMismatches(scan) {
+  return scan?.check?.findings.filter((finding) => finding.status === 'possible-mismatch').length ?? 0;
+}
+
+function renderCheck() {
+  const { scan } = view;
+  const usable = scan && (scan.status === 'ok' || scan.status === 'blank');
+  $('check').hidden = !usable;
+  if (!usable) return;
+
+  const { check, policy } = scan;
+  $('report').href = `/api/scans/${scan.id}/report`;
+  const source = policy?.source === 'pasted' ? 'the text you pasted' : (policy?.url ?? '');
+  $('check-source').textContent = check
+    ? [`Compared with ${source}. Read by: ${check.reader}.`, check.note].filter(Boolean).join(' ')
+    : (policy?.problem ?? 'The privacy policy was not read.');
+  $('findings').replaceChildren(...(check?.findings ?? []).map(renderFinding));
+  if (check && !check.findings.length) {
+    $('findings').append(make('p', { textContent: 'We found no promises to compare in this policy.' }));
+  }
+  $('paste-form').hidden = Boolean(check);
+}
+
+function renderFinding({ status, title, detail, quotes, domains }) {
+  const policySide = make('div', {}, make('h4', { textContent: 'The policy says' }),
+    ...(quotes.length
+      ? quotes.map((quote) => make('blockquote', { textContent: quote }))
+      : [make('p', { textContent: 'Nothing that we could find.' })]));
+  const sawSide = make('div', {}, make('h4', { textContent: 'What we saw' }), make('p', { textContent: detail }));
+  if (domains.length) {
+    sawSide.append(make('div', { className: 'chips' }, ...domains.map((domain) => {
+      const chip = make('button', { type: 'button', textContent: domain, title: 'Show the proof' });
+      chip.addEventListener('click', () => select(domain, true));
+      return chip;
+    })));
+  }
+  return make('article', { className: `finding ${status}` },
+    make('h3', {}, make('span', { textContent: STATUS[status] }), title), policySide, sawSide);
 }
 
 function select(domain, moveFocus) {
@@ -149,19 +209,20 @@ function select(domain, moveFocus) {
   }
 }
 
-function begin(site, scanning) {
-  view = { site, status: null, statusReason: null, scanning, contacts: new Map(), selected: null };
+function begin(site, scanning, scan = null) {
+  view = { scan, site, scanning, readingPolicy: false, contacts: new Map(), selected: null };
   $('intro').hidden = true;
+  $('comparison').hidden = true;
   $('result').hidden = false;
   resetMap();
   select(null);
+  renderCheck();
   renderHeadline();
 }
 
 function showScan(scan) {
   const selected = view.selected;
-  begin(scan.siteDomain, false);
-  Object.assign(view, { status: scan.status, statusReason: scan.statusReason });
+  begin(scan.siteDomain, false, scan);
   for (const contact of scan.contacts) addContact(contact, false);
   renderHeadline();
   if (selected && view.contacts.has(selected)) select(selected);
@@ -227,6 +288,10 @@ async function startScan(url) {
       addContact(event.contact, true);
       renderHeadline();
     }
+    if (event.type === 'reading-policy') {
+      view.readingPolicy = true;
+      renderHeadline();
+    }
     if (event.type === 'error') stop(event.message);
     if (event.type === 'finished') {
       stop();
@@ -241,17 +306,106 @@ async function startScan(url) {
 async function loadSaved() {
   const scans = await api('/api/scans').catch(() => []);
   $('saved').hidden = !scans.length;
-  $('saved-list').replaceChildren(...scans.map((scan) => make('li', {}, make('a', { href: `#${scan.id}` },
+  $('saved-list').replaceChildren(...scans.map((scan) => make('li', {}, pickBox(scan), make('a', { href: `#${scan.id}` },
     make('strong', { textContent: scan.siteDomain }),
     make('span', {
       textContent: scan.status !== 'ok' && !scan.outside
         ? 'Could not scan'
-        : `${plural(scan.outside, 'outside domain')}, ${scan.tracking} for ads, analytics or marketing`,
+        : [
+            scan.mismatches ? plural(scan.mismatches, 'possible mismatch') : null,
+            plural(scan.outside, 'outside domain'),
+            `${scan.tracking} for ads, analytics or marketing`,
+          ].filter(Boolean).join(', '),
     }),
     make('time', {
       textContent: new Date(scan.startedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }),
     }),
   ))));
+  updateCompareButton();
+}
+
+function pickBox(scan) {
+  const box = make('input', { type: 'checkbox', value: scan.id, disabled: scan.status !== 'ok' && scan.status !== 'blank' });
+  box.setAttribute('aria-label', `Compare ${scan.siteDomain}`);
+  box.addEventListener('change', updateCompareButton);
+  return box;
+}
+
+const picked = () => [...document.querySelectorAll('#saved-list input:checked')].map((box) => box.value);
+
+function updateCompareButton() {
+  $('compare-button').disabled = picked().length < 2 || picked().length > MAX_COMPARE;
+}
+
+async function showComparison(ids) {
+  const scans = await Promise.all(ids.slice(0, MAX_COMPARE).map((id) => api(`/api/scans/${encodeURIComponent(id)}`)));
+  $('intro').hidden = true;
+  $('result').hidden = true;
+  $('comparison').hidden = false;
+  document.title = 'Compare sites | DataTrail';
+
+  const tracking = (scan) => scan.contacts.filter((contact) => TRACKING.has(contact.category));
+  const least = Math.min(...scans.map((scan) => tracking(scan).length));
+  const winners = scans.filter((scan) => tracking(scan).length === least);
+  $('comparison-title').textContent = winners.length === 1
+    ? `${winners[0].siteDomain} contacted the fewest tracking domains`
+    : `Comparing ${scans.length} scans`;
+  $('comparison-summary').textContent = 'Each column is one visit, before any click.';
+
+  const rows = {
+    'Possible mismatches with its policy': (scan) => (scan.check ? countMismatches(scan) : 'Policy not read'),
+    'Not found in its policy': (scan) => (scan.check
+      ? scan.check.disclosures.filter((item) => item.status === 'not-found').length
+      : 'Policy not read'),
+    'For ads, analytics or marketing': (scan) => tracking(scan).length,
+    'All outside domains': (scan) => scan.contacts.length,
+    'Watched for': (scan) => seconds(scan.watchedMs),
+    Note: (scan) => scan.statusReason ?? 'None',
+  };
+  $('comparison-table').replaceChildren(
+    make('thead', {}, make('tr', {}, make('td'), ...scans.map((scan) =>
+      make('th', { scope: 'col' }, make('a', { href: `#${scan.id}`, textContent: scan.siteDomain }))))),
+    make('tbody', {}, ...Object.entries(rows).map(([name, value]) => make('tr', {},
+      make('th', { scope: 'row', textContent: name }),
+      ...scans.map((scan) => make('td', { textContent: String(value(scan)) }))))),
+  );
+
+  // One company on several sites could connect visits, so this is worth its own list.
+  const sitesByCompany = new Map();
+  for (const scan of scans) {
+    for (const { company } of tracking(scan)) {
+      if (company) sitesByCompany.set(company, (sitesByCompany.get(company) ?? new Set()).add(scan.siteDomain));
+    }
+  }
+  const shared = [...sitesByCompany].filter(([, sites]) => sites.size > 1).sort((a, b) => b[1].size - a[1].size);
+  $('shared').replaceChildren(
+    make('h2', { textContent: 'Companies contacted by more than one of these sites' }),
+    shared.length
+      ? make('ul', {}, ...shared.map(([company, sites]) => make('li', { textContent: `${company}: ${[...sites].join(', ')}` })))
+      : make('p', { className: 'hint', textContent: 'None that we know of.' }),
+  );
+  scrollTo(0, 0);
+}
+
+async function comparePasted(text) {
+  const { scan } = view;
+  $('paste-button').disabled = true;
+  showMessage(null);
+  try {
+    const updated = await api(`/api/scans/${scan.id}/policy`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text }),
+    });
+    $('policy-text').value = '';
+    if (view.scan?.id === scan.id) showScan(updated);
+    loadSaved();
+  } catch (error) {
+    showMessage(error.message);
+    $('message').scrollIntoView({ block: 'center' });
+  } finally {
+    $('paste-button').disabled = false;
+  }
 }
 
 async function openFromAddress() {
@@ -259,6 +413,7 @@ async function openFromAddress() {
   if (!id || stream) return;
   showMessage(null);
   try {
+    if (id.startsWith('compare=')) return await showComparison(id.slice(8).split(','));
     showScan(await api(`/api/scans/${encodeURIComponent(id)}`));
     scrollTo(0, 0);
   } catch (error) {
@@ -269,6 +424,13 @@ async function openFromAddress() {
 $('scan-form').addEventListener('submit', (event) => {
   event.preventDefault();
   if (!stream) startScan($('url').value);
+});
+$('paste-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  comparePasted($('policy-text').value);
+});
+$('compare-button').addEventListener('click', () => {
+  location.hash = `compare=${picked().join(',')}`;
 });
 addEventListener('hashchange', openFromAddress);
 $('legend').append(...Object.entries(CATEGORIES).map(([category, name]) =>
