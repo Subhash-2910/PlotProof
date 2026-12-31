@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DataTrail</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="/index.html">DataTrail</a>
+    <form id="scan-form" novalidate>
+      <label for="url">Website to scan</label>
+      <input id="url" name="url" type="text" inputmode="url" placeholder="example.com" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="message">
+      <button id="scan-button" type="submit">Scan</button>
+    </form>
+  </header>
+
+  <main>
+    <p id="message" role="alert" hidden></p>
+
+    <section id="intro">
+      <h1>Does a website do what its privacy policy says?</h1>
+      <p>Enter a website above. DataTrail opens it in a private window, watches who it contacts, then reads its privacy policy and compares the two. It never clicks, types or signs in.</p>
+    </section>
+
+    <section id="result" hidden aria-labelledby="headline">
+      <h1 id="headline" aria-live="polite"></h1>
+      <p id="subline"></p>
+      <p id="watching" hidden>Checking this site in a separate window. It closes by itself, so please do not click in it.</p>
+      <p id="caveat" hidden></p>
+
+      <section id="check" hidden aria-labelledby="check-title">
+        <div class="bar">
+          <h2 id="check-title">Policy and behaviour</h2>
+          <a id="report" download>Download report</a>
+        </div>
+        <p id="check-source"></p>
+        <div id="findings"></div>
+        <form id="paste-form" hidden>
+          <label for="policy-text">Paste the privacy policy text to compare it with this scan</label>
+          <textarea id="policy-text" rows="6"></textarea>
+          <button id="paste-button" type="submit">Compare</button>
+        </form>
+      </section>
+
+      <div class="workspace">
+        <figure>
+          <svg id="map" viewBox="0 0 1000 640" role="img" aria-label="Map of outside domains. The same domains are in the list."></svg>
+          <ul id="legend" aria-label="Colours"></ul>
+        </figure>
+        <div class="side">
+          <h2>Contacted domains</h2>
+          <ol id="contacts"></ol>
+        </div>
+      </div>
+
+      <section id="proof" hidden aria-labelledby="proof-title">
+        <h2 id="proof-title" tabindex="-1"></h2>
+        <p id="proof-summary"></p>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>When</th><th>Request</th><th>Details it carried (names only)</th></tr></thead>
+            <tbody id="proof-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <p class="note">Contacting a domain shows a connection was made. It does not prove that personal data was sent, or that any rule was broken.</p>
+    </section>
+
+    <section id="comparison" hidden aria-labelledby="comparison-title">
+      <h1 id="comparison-title"></h1>
+      <p id="comparison-summary"></p>
+      <div class="scroll"><table id="comparison-table"></table></div>
+      <div id="shared"></div>
+    </section>
+
+    <section id="saved" hidden aria-labelledby="saved-title">
+      <div class="bar">
+        <h2 id="saved-title">Saved scans</h2>
+        <button id="compare-button" type="button" disabled>Compare sites</button>
+      </div>
+      <p class="hint">Tick two to four scans to compare them.</p>
+      <ul id="saved-list"></ul>
+    </section>
+  </main>
+</body>
+</html>

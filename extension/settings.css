@@ -1,0 +1,9 @@
+section { margin-top: 36px; max-width: 640px; }
+section p { margin: 6px 0 12px; color: var(--muted); }
+main button { padding: 8px 16px; border: 1px solid var(--ink); border-radius: 6px; background: var(--surface); color: var(--ink); font-weight: 600; }
+main button:disabled { border-color: var(--line); color: var(--muted); }
+#status { min-height: 1.5em; margin-top: 12px; color: #1d5229; font-weight: 600; }
+#ai-form { display: grid; gap: 6px; }
+#ai-form label { font-weight: 600; margin-top: 6px; }
+#ai-form input, #ai-form select { font: inherit; padding: 9px 12px; border: 1px solid var(--muted); border-radius: 6px; background: var(--surface); color: inherit; }
+.buttons { display: flex; gap: 10px; }
