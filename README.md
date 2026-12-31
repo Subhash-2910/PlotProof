@@ -11,7 +11,7 @@ DataTrail is a Chrome extension. Click its icon on any website. It opens the sit
 1. Download this repository (Code, then Download ZIP) and unzip it.
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Click **Load unpacked** and choose the `extension` folder.
-4. Open the extension's **Details** and turn on **Allow in Incognito**.
+4. Open the extension's **Details** and turn on **Allow in Incognito**. Leave **Site access** on **On all sites**.
 5. Visit any website and click the DataTrail icon. You may need to pin it from the puzzle-piece menu. The result appears in a side panel, and **Open full results** shows the wide page with the proof, report and comparison.
 
 There is nothing to build and no server to run.

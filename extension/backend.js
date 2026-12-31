@@ -20,10 +20,18 @@ const problem = (message, actions) => Object.assign(new Error(message), { action
 
 export async function start(url, onEvent, { ordinary = false } = {}) {
   parseScanUrl(url); // reports a bad address before any window opens
+  const details = { label: 'Open extension details', run: () => chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` }) };
+  // With "On click", Chrome would hide everything the opened window does, and every scan would time out.
+  if (!(await chrome.permissions.contains({ origins: ['<all_urls>'] }))) {
+    throw problem('Chrome is limiting which sites DataTrail can see. In the extension details, set "Site access" to "On all sites".', [
+      details,
+      { label: 'Try again', scan: [url, { ordinary }] },
+    ]);
+  }
   if (!ordinary) {
     if (!(await chrome.extension.isAllowedIncognitoAccess())) {
       throw problem('DataTrail needs a private window, so the site treats you as a new visitor. In the extension details, turn on "Allow in Incognito".', [
-        { label: 'Open extension details', run: () => chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` }) },
+        details,
         { label: 'Try again', scan: [url] },
         { label: 'Use an ordinary window', scan: [url, { ordinary: true }] },
       ]);

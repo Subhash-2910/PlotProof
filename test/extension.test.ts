@@ -194,6 +194,22 @@ describe('extension in Chrome', { concurrency: 2, timeout: 90_000 }, () => {
     }
   });
 
+  test('explains when Chrome limits site access', async () => {
+    const chromeRun = await openChrome(web, true);
+    try {
+      const { page: settings } = await newPage(chromeRun.context, 'chrome://extensions');
+      await settings.evaluate((extensionId) =>
+        chrome.developerPrivate.updateExtensionConfiguration({ extensionId, hostAccess: 'ON_CLICK' }), new URL(chromeRun.base).host);
+      const { page } = await newPage(chromeRun.context, `${chromeRun.base}/index.html`);
+      await type(page, 'http://greenleaf.test');
+      await page.waitForSelector('#message button', { timeout: 5000 });
+      assert.match((await page.textContent('#message'))!, /On all sites/);
+      assert.equal(await privateWindows(page), 0);
+    } finally {
+      await chromeRun.close();
+    }
+  });
+
   test('explains the Incognito setting, and saves and removes an AI key', async () => {
     const chromeRun = await openChrome(web, false);
     try {
