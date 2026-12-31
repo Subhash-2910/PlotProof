@@ -61,7 +61,7 @@ const SERVICES: Service[] = [
   {
     label: 'Claude',
     keyName: 'ANTHROPIC_API_KEY',
-    model: 'claude-opus-5-6',
+    model: 'claude-sonnet-5-6',
     maxChars: 80_000,
     request: (model, key, prompt) => ({
       url: 'https://api.anthropic.com/v1/messages',
