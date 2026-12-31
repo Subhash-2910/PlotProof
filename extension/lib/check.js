@@ -33,7 +33,7 @@ export async function checkPolicy(scan      , ai                 )              
 
   const disclosures = findDisclosures(scan.contacts, claims, passages);
   return {
-    reader: usedAi ? ai .name : 'Basic word rules',
+    reader: usedAi ? 'DataTrail engine (AI)' : 'DataTrail engine (word rules)',
     usedAi,
     note,
     claims,
