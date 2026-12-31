@@ -47,6 +47,13 @@ const PAGES: Record<string, { status?: number; html?: string; js?: string; locat
       <p>We use Mixpanel for analytics on every page, from the moment it opens. Mixpanel receives the pages you visit.</p>
       <p>We do not sell your personal data. We do not use advertising cookies. You can write to us to ask for a copy of your data at any time, and we will answer within thirty days.</p>`,
   },
+  // Contacts an advertising company only when it remembers an earlier visit.
+  'memory.test/': {
+    html: `<title>Memory</title>${TEXT}<script>
+      if (document.cookie.includes('seen=1')) document.write('<script src="http://static.criteo.net/tag.js"><\\/script>');
+      document.cookie = 'seen=1; max-age=9999';
+    </script>`,
+  },
   'blocked.test/': { status: 403, html: 'Access denied' },
   'blank.test/': { html: '<title>Blank</title>' },
   'old.test/': { status: 302, location: 'http://shop.test/' },
