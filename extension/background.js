@@ -1,15 +1,22 @@
-// Opens DataTrail for the site in the current tab. The scan itself runs in the page that opens.
+// The icon opens DataTrail in a side panel next to the site. The scan itself runs in the page that opens.
 chrome.action.onClicked.addListener((tab) => {
-  const page = new URL(chrome.runtime.getURL('index.html'));
+  if (!/^https?:/.test(tab.url ?? '')) {
+    chrome.tabs.create({ url: 'index.html' }); // nothing to check here, such as on Chrome's own pages
+    return;
+  }
   // Only the site's front page is opened. The full address could hold private details.
-  if (/^https?:/.test(tab.url ?? '')) page.searchParams.set('site', new URL(tab.url).origin);
-  chrome.tabs.create({ url: page.href });
+  // The time makes every click a new scan, also when the panel is already open.
+  const query = new URLSearchParams({ panel: '1', site: new URL(tab.url).origin, t: String(Date.now()) });
+  // Chrome opens a panel only directly after a click, so do not wait for the first call to finish.
+  chrome.sidePanel.setOptions({ tabId: tab.id, path: `index.html?${query}`, enabled: true });
+  chrome.sidePanel.open({ tabId: tab.id });
 });
 
-// If the DataTrail tab is closed in the middle of a scan, close the window it opened too.
-chrome.tabs.onRemoved.addListener(async (tabId) => {
-  const { running } = await chrome.storage.session.get('running');
-  if (running?.ownerTab !== tabId) return;
-  await chrome.storage.session.remove('running');
-  await chrome.windows.remove(running.windowId).catch(() => {});
+// If DataTrail is closed in the middle of a scan, close the private window it opened too.
+chrome.runtime.onConnect.addListener((port) => {
+  let windowId;
+  port.onMessage.addListener((message) => { windowId = message.windowId; });
+  port.onDisconnect.addListener(() => {
+    if (windowId !== undefined) chrome.windows.remove(windowId).catch(() => {});
+  });
 });

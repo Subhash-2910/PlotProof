@@ -21,8 +21,8 @@ export async function scanInWindow(input, { ordinary = false, watchMs = 6000, on
   const blank = watchBlankPages();
   const opened = await chrome.windows.create({ url: 'about:blank', incognito: !ordinary, focused: false, width: 1100, height: 800 });
   const tabId = opened.tabs[0].id;
-  const owner = await chrome.tabs.getCurrent();
-  await chrome.storage.session.set({ running: { ownerTab: owner?.id, windowId: opened.id } });
+  await chrome.storage.session.set({ running: { windowId: opened.id } });
+  const release = holdWindow(opened.id);
 
   const start = performance.now();
   let watching = true;
@@ -132,6 +132,7 @@ export async function scanInWindow(input, { ordinary = false, watchMs = 6000, on
     chrome.webRequest.onCompleted.removeListener(onCompleted);
     chrome.tabs.onRemoved.removeListener(onRemoved);
     await closeLeftover();
+    release();
   }
 
   return {
@@ -152,7 +153,18 @@ export async function scanInWindow(input, { ordinary = false, watchMs = 6000, on
   };
 }
 
-/** Closes the window of the last scan, also when the DataTrail page was reloaded in the middle of it. */
+/** Lets the background script close the window if this page disappears. Repeating the message keeps that script awake. */
+function holdWindow(windowId) {
+  const port = chrome.runtime.connect();
+  port.postMessage({ windowId });
+  const timer = setInterval(() => port.postMessage({ windowId }), 20_000);
+  return () => {
+    clearInterval(timer);
+    port.disconnect();
+  };
+}
+
+/** Closes the window of the last scan, if it is still open. */
 async function closeLeftover() {
   const { running } = await chrome.storage.session.get('running');
   if (!running) return;

@@ -101,6 +101,26 @@ describe('extension in Chrome', { concurrency: 2, timeout: 90_000 }, () => {
     }
   });
 
+  test('the side panel shows a short result and opens the full one', async () => {
+    const chromeRun = await openChrome(web, true);
+    try {
+      const { page, errors } = await newPage(chromeRun.context, `${chromeRun.base}/index.html?panel=1&site=${encodeURIComponent('http://greenleaf.test')}`);
+      await page.setViewportSize({ width: 360, height: 800 });
+      const scan = await finished(page);
+      assert.equal(await page.isVisible('#saved'), false);
+      assert.equal(await page.locator('.finding').count(), 4);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing is cut off');
+      const [full] = await Promise.all([chromeRun.context.waitForEvent('page'), page.click('#open-full')]);
+      await full.waitForSelector('.finding');
+      assert.ok(full.url().endsWith(`/index.html#${scan.id}`));
+      assert.equal(await full.isVisible('#saved'), true);
+      assert.equal(await full.isVisible('#open-full'), false);
+      assert.deepEqual(errors, []);
+    } finally {
+      await chromeRun.close();
+    }
+  });
+
   test('every private scan is a first visit, and an ordinary one says it is not', async () => {
     const chromeRun = await openChrome(web, true);
     try {

@@ -12,7 +12,7 @@ DataTrail is a Chrome extension. Click its icon on any website. It opens the sit
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Click **Load unpacked** and choose the `extension` folder.
 4. Open the extension's **Details** and turn on **Allow in Incognito**.
-5. Visit any website and click the DataTrail icon. You may need to pin it from the puzzle-piece menu.
+5. Visit any website and click the DataTrail icon. You may need to pin it from the puzzle-piece menu. The result appears in a side panel, and **Open full results** shows the wide page with the proof, report and comparison.
 
 There is nothing to build and no server to run.
 
@@ -68,6 +68,7 @@ The rules are written in TypeScript in `src/`. `npm run build:extension` copies 
 ## Permissions
 
 - **Access to all websites** and **web requests**: needed to open any site you choose and see who it contacts. While scanning, DataTrail watches only the one tab it opened. It does not follow your normal browsing.
+- **Side panel**: shows the result next to the site.
 - **Storage**: scans and settings stay in your Chrome profile. You can delete all scans in Settings.
 - Clicking the icon opens the site's front page. The rest of the address you were on is not used.
 

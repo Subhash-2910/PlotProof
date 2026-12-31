@@ -86,7 +86,20 @@ export function requestedSite() {
   return site;
 }
 
+const inPanel = new URLSearchParams(location.search).has('panel');
+document.body.classList.toggle('panel', inPanel);
+
 const nav = document.createElement('nav');
 const settings = Object.assign(document.createElement('a'), { href: 'settings.html', textContent: 'Settings' });
+const full = Object.assign(document.createElement('button'), { id: 'open-full', type: 'button', textContent: 'Open full results', hidden: true });
+if (inPanel) settings.target = '_blank';
 nav.append(settings);
+document.querySelector('#result').prepend(full);
+
+/** Called when a result is shown, or with null when a scan starts. The panel offers the wide page for the rest. */
+export function onShown(scan) {
+  full.hidden = !inPanel || !scan;
+  full.onclick = () => chrome.tabs.create({ url: `index.html#${scan.id}` });
+}
+
 document.querySelector('header').append(nav);

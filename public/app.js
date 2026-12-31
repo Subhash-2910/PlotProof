@@ -221,6 +221,7 @@ function begin(site, scanning, scan = null) {
   $('intro').hidden = true;
   $('comparison').hidden = true;
   $('result').hidden = false;
+  backend.onShown?.(scan);
   resetMap();
   select(null);
   renderCheck();
