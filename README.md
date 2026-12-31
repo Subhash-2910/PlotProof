@@ -1,3 +1,5 @@
+<img src="docs/logo.png" alt="DataTrail logo" width="110">
+
 # DataTrail
 
 **Paste a website. We check whether it does what its privacy policy says.**
