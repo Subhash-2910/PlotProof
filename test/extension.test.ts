@@ -121,6 +121,26 @@ describe('extension in Chrome', { concurrency: 2, timeout: 90_000 }, () => {
     }
   });
 
+  test('asks again when a site does not answer, and uses a page that never finishes', async () => {
+    const chromeRun = await openChrome(web, true);
+    try {
+      const { page } = await newPage(chromeRun.context, `${chromeRun.base}/settings.html`);
+      const run = (url: string, loadTimeoutMs: number) => page.evaluate(async ([url, loadTimeoutMs]) => {
+        const path = '/scan-window.js';
+        const { scanInWindow } = await import(path);
+        return scanInWindow(url, { watchMs: 300, loadTimeoutMs, onEvent() {} });
+      }, [url, loadTimeoutMs] as const);
+      const stalled = await run('http://stalled.test', 15_000);
+      assert.equal(stalled.status, 'ok', stalled.statusReason);
+      const endless = await run('http://endless.test', 2000);
+      assert.equal(endless.status, 'ok', endless.statusReason);
+      assert.match(endless.statusReason, /never finished loading/);
+      assert.deepEqual(endless.contacts.map((c: any) => c.domain), ['criteo.net']);
+    } finally {
+      await chromeRun.close();
+    }
+  });
+
   test('every private scan is a first visit, and an ordinary one says it is not', async () => {
     const chromeRun = await openChrome(web, true);
     try {

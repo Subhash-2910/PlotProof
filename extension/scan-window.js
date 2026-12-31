@@ -3,7 +3,7 @@ import { explainLoadError, judgePage } from './lib/outcome.js';
 import { choosePolicyLink, commonPolicyAddresses, extractText, isClearlyPolicy, policyTextProblem } from './lib/policy-page.js';
 import { Recorder } from './lib/recorder.js';
 
-const LOAD_TIMEOUT_MS = 25_000;
+const NO_ANSWER_MS = 8000;
 const URLS = ['<all_urls>', 'ws://*/*', 'wss://*/*'];
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -11,7 +11,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * Opens a site in a private window and records who it contacts. It watches only the one tab it opened.
  * With { ordinary: true } it uses an ordinary window, where the site may remember the person.
  */
-export async function scanInWindow(input, { ordinary = false, watchMs = 6000, onEvent }) {
+export async function scanInWindow(input, { ordinary = false, watchMs = 6000, loadTimeoutMs = 25_000, onEvent }) {
   const target = parseScanUrl(input);
   const startedAt = new Date();
   let site = siteDomain(target.hostname);
@@ -56,13 +56,13 @@ export async function scanInWindow(input, { ordinary = false, watchMs = 6000, on
   /** Runs a function inside the page and returns its result. */
   const inPage = async (func) => {
     const frozen = wait(15_000).then(() => { throw new Error('Timeout'); }); // a page can be too busy to answer
-    return (await Promise.race([chrome.scripting.executeScript({ target: { tabId }, func }), frozen]))[0].result;
+    return (await Promise.race([chrome.scripting.executeScript({ target: { tabId }, func, injectImmediately: true }), frozen]))[0].result;
   };
   const open = async (url) => {
-    const loaded = pageReady(tabId);
+    const loaded = pageReady(tabId, url, loadTimeoutMs);
     httpStatus = 0;
     await chrome.tabs.update(tabId, { url });
-    await loaded;
+    return loaded;
   };
 
   const readPolicy = async (link) => {
@@ -98,7 +98,7 @@ export async function scanInWindow(input, { ordinary = false, watchMs = 6000, on
   try {
     onEvent({ type: 'started', siteDomain: site });
     await blank.ready(tabId);
-    await open(target.href);
+    const complete = await open(target.href);
     await keepVisible(opened.id, inPage);
     await inPage(noticeTouch);
     await wait(watchMs);
@@ -109,6 +109,9 @@ export async function scanInWindow(input, { ordinary = false, watchMs = 6000, on
     finalUrl = page.url;
     title = page.title;
     ({ status, statusReason } = judgePage(httpStatus, page.textLength));
+    if (!complete && status === 'ok') {
+      statusReason = 'The page never finished loading, so this scan may be incomplete.';
+    }
     if (page.touched && status === 'ok') {
       statusReason = 'Someone clicked or typed in the window during this scan, so "before any click" may not hold. Scan again to be sure.';
     }
@@ -124,6 +127,8 @@ export async function scanInWindow(input, { ordinary = false, watchMs = 6000, on
       }
     }
   } catch (error) {
+    // The page can disappear a moment before Chrome tells us that its window closed.
+    closed ||= await chrome.tabs.get(tabId).then(() => false, () => true);
     status = 'failed';
     statusReason = closed ? 'The window was closed before the scan finished.' : explainLoadError(String(error?.message ?? error));
   } finally {
@@ -185,30 +190,45 @@ function watchBlankPages() {
   };
 }
 
-/** Resolves when the tab's page has loaded its HTML, and rejects when it cannot. */
-function pageReady(tabId) {
+/**
+ * Resolves with true when the tab's page has loaded its HTML, or with false when it opened but never finished.
+ * Rejects when the page cannot be opened. If the site does not answer at all, it is asked once more.
+ */
+function pageReady(tabId, address, timeoutMs) {
   return new Promise((resolve, reject) => {
     const mine = (details) => details.tabId === tabId && details.frameId === 0 && details.url !== 'about:blank';
     let errorTimer;
+    let opened = false;
+    let askedAgain = false;
     const finish = (settle, value) => {
       clearTimeout(timer);
+      clearTimeout(noAnswer);
       clearTimeout(errorTimer);
+      chrome.webNavigation.onCommitted.removeListener(onOpened);
       chrome.webNavigation.onDOMContentLoaded.removeListener(onReady);
       chrome.webNavigation.onErrorOccurred.removeListener(onError);
       chrome.webNavigation.onBeforeNavigate.removeListener(onRetry);
       chrome.tabs.onRemoved.removeListener(onRemoved);
       settle(value);
     };
-    const onReady = (details) => mine(details) && finish(resolve);
+    const onReady = (details) => mine(details) && finish(resolve, true);
+    const onOpened = (details) => { if (mine(details)) opened = true; };
     // Chrome may try https first and then http, so give it a moment before calling it a failure.
     const onError = (details) => {
       if (!mine(details)) return;
+      if (askedAgain && details.error === 'net::ERR_ABORTED') return; // the first attempt, which we replaced
       clearTimeout(errorTimer);
       errorTimer = setTimeout(() => finish(reject, new Error(details.error)), 1500);
     };
     const onRetry = (details) => mine(details) && clearTimeout(errorTimer);
     const onRemoved = (id) => id === tabId && finish(reject, new Error('closed'));
-    const timer = setTimeout(() => finish(reject, new Error('Timeout')), LOAD_TIMEOUT_MS);
+    const timer = setTimeout(() => (opened ? finish(resolve, false) : finish(reject, new Error('Timeout'))), timeoutMs);
+    const noAnswer = setTimeout(() => {
+      if (opened) return;
+      askedAgain = true;
+      chrome.tabs.update(tabId, { url: address }).catch(() => {});
+    }, NO_ANSWER_MS);
+    chrome.webNavigation.onCommitted.addListener(onOpened);
     chrome.webNavigation.onDOMContentLoaded.addListener(onReady);
     chrome.webNavigation.onErrorOccurred.addListener(onError);
     chrome.webNavigation.onBeforeNavigate.addListener(onRetry);

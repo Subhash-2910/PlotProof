@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 const TEXT = '<p>Welcome to the pretend shop. This page exists only for the DataTrail demo and tests.</p>';
 
 /** A tiny pretend web for the demo and the tests. Company names are used only as example addresses. Pages keyed by "host/path". Every host is made up and is served from this machine. */
-const PAGES: Record<string, { status?: number; html?: string; js?: string; location?: string }> = {
+const PAGES: Record<string, { status?: number; html?: string; js?: string; location?: string; silent?: 'first' | 'always' }> = {
   'shop.test/': {
     html: `<title>Pretend shop</title>${TEXT}
       <script src="http://cdn.shop.test/own.js"></script>
@@ -52,6 +52,11 @@ const PAGES: Record<string, { status?: number; html?: string; js?: string; locat
   'nolink.test/privacy': {
     html: `<title>Privacy</title><h1>Privacy policy</h1><p>${'This privacy policy covers your personal data. '.repeat(12)}</p><p>We do not use tracking cookies.</p>`,
   },
+  // Does not answer the first request, like a stalled connection.
+  'stalled.test/': { html: `<title>Stalled</title>${TEXT}`, silent: 'first' },
+  // Opens, but waits forever for a script.
+  'endless.test/': { html: `<title>Endless</title>${TEXT}<script src="http://static.criteo.net/tag.js"></script><script src="/never.js"></script>` },
+  'endless.test/never.js': { js: '', silent: 'always' },
   // Contacts an advertising company only when it remembers an earlier visit.
   'memory.test/': {
     html: `<title>Memory</title>${TEXT}<script>
@@ -65,10 +70,12 @@ const PAGES: Record<string, { status?: number; html?: string; js?: string; locat
 };
 
 export async function startPretendWeb() {
+  const asked = new Set<unknown>();
   const server = createServer((req, res) => {
     const host = (req.headers.host ?? '').replace(/:\d+$/, '');
     const page = PAGES[host + new URL(req.url ?? '/', 'http://x').pathname];
     if (!page) return void res.writeHead(404).end();
+    if (page.silent === 'always' || (page.silent === 'first' && !asked.has(page))) return void asked.add(page);
     res.writeHead(page.status ?? 200, {
       'content-type': page.js === undefined ? 'text/html' : 'text/javascript',
       ...(page.location && { location: page.location }),
