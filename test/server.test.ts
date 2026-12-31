@@ -15,7 +15,7 @@ const contact: Contact = {
 };
 const sample: Scan = {
   id: '11111111-2222-3333-4444-555555555555', requestedUrl: 'https://shop.test/', finalUrl: 'https://shop.test/',
-  siteDomain: 'shop.test', title: 'Shop', startedAt: '2026-12-30T00:00:00.000Z', watchedMs: 10, status: 'ok',
+  siteDomain: 'shop.test', title: 'Shop', startedAt: '2026-12-30T00:00:00.000Z', watchedMs: 10, freshVisit: true, status: 'ok',
   statusReason: null, firstPartyRequests: 1, contacts: [contact],
   policy: null, check: null,
 };

@@ -42,7 +42,7 @@ export function findDisclosures(contacts: Contact[], claims: Claim[], passages: 
  * Sets what the policy says against what the browser saw. These are fixed rules with no AI,
  * so the same scan and the same claims always give the same result.
  */
-export function compare(contacts: Contact[], claims: Claim[], disclosures: Disclosure[]): Finding[] {
+export function compare(contacts: Contact[], claims: Claim[], disclosures: Disclosure[], freshVisit = true): Finding[] {
   const findings: Finding[] = [];
   const list = (...categories: Category[]) =>
     contacts.filter((contact) => categories.includes(contact.category)).map((contact) => contact.domain);
@@ -68,8 +68,21 @@ export function compare(contacts: Contact[], claims: Claim[], disclosures: Discl
     `The page contacted ${count(tracking)} mostly used for ads, analytics or marketing.`);
   judge('no-advertising', ads, 'Says it does not use advertising cookies or tools',
     `The page contacted ${count(ads)} used for advertising.`);
-  judge('consent-first', active, 'Says tracking waits for your consent',
-    `The page contacted ${count(active)} used for ads, analytics or marketing before anything was clicked.`);
+  if (freshVisit) {
+    judge('consent-first', active, 'Says tracking waits for your consent',
+      `The page contacted ${count(active)} used for ads, analytics or marketing before anything was clicked.`);
+  } else {
+    const said = claims.filter((claim) => claim.kind === 'consent-first');
+    if (said.length) {
+      findings.push({
+        status: 'cannot-check',
+        title: 'Says tracking waits for your consent',
+        detail: 'This was not a private visit, so you may have accepted cookies on this site before.',
+        quotes: said.slice(0, 3).map((claim) => claim.quote),
+        domains: active,
+      });
+    }
+  }
   judge('no-sharing', ads, 'Says it does not share data with third parties',
     `The page contacted ${count(ads)} used for advertising. We cannot see whether personal data was included.`);
 

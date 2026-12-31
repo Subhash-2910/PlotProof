@@ -12,7 +12,7 @@ const contact = (domain: string, company: string | null, category: Category): Co
   ({ domain, company, category, firstAtMs: 5, requestCount: 1, evidence: [] });
 const scanWith = (text: string, contacts: Contact[]): Scan => ({
   id: '11111111-2222-3333-4444-555555555555', requestedUrl: 'https://shop.test/', finalUrl: 'https://shop.test/',
-  siteDomain: 'shop.test', title: 'Shop', startedAt: '2026-12-30T00:00:00.000Z', watchedMs: 10, status: 'ok',
+  siteDomain: 'shop.test', title: 'Shop', startedAt: '2026-12-30T00:00:00.000Z', watchedMs: 10, freshVisit: true, status: 'ok',
   statusReason: null, firstPartyRequests: 1, contacts, check: null,
   policy: { source: 'found', url: 'https://shop.test/privacy', text, problem: null },
 });
@@ -96,6 +96,11 @@ describe('comparing a policy with behaviour', () => {
     const analytics = contact('mixpanel.com', 'Mixpanel', 'analytics');
     const found = await statuses('We do not use advertising cookies. We use analytics.', [analytics]);
     assert.deepEqual(found, { 'Says it does not use advertising cookies or tools': 'consistent' });
+  });
+
+  test('an ordinary visit cannot judge a consent promise', async () => {
+    const scan = { ...scanWith('We use advertising cookies only after you give consent.', [criteo]), freshVisit: false };
+    assert.deepEqual((await checkPolicy(scan, null))!.findings.map((f) => f.status), ['cannot-check']);
   });
 
   test('a tag manager alone does not break a consent promise', async () => {

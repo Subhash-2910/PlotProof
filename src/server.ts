@@ -6,7 +6,7 @@ import { createAiReader, type AiReader } from './ai.ts';
 import { checkPolicy } from './check.ts';
 import { InvalidUrlError, parseScanUrl } from './domains.ts';
 import { policyTextProblem } from './policy-page.ts';
-import { renderReport } from './report.ts';
+import { renderReport, reportName } from './report.ts';
 import { scan as realScan, type ScanOptions } from './scanner.ts';
 import { ScanStore } from './store.ts';
 import type { Scan, ScanEvent } from './types.ts';
@@ -18,7 +18,9 @@ const KEEP_JOB_MS = 5 * 60_000;
 
 const PAGES: Record<string, [file: string, type: string]> = {
   '/': ['index.html', 'text/html; charset=utf-8'],
+  '/index.html': ['index.html', 'text/html; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+  '/backend.js': ['backend.js', 'text/javascript; charset=utf-8'],
   '/icon.svg': ['icon.svg', 'image/svg+xml'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
 };
@@ -145,7 +147,7 @@ export function createApp({ store, scan = realScan, ai = null }: AppOptions): Se
       if (!found) return sendJson(res, 404, { error: 'Scan not found.' });
       res.writeHead(200, {
         'content-type': 'text/html; charset=utf-8',
-        'content-disposition': `attachment; filename="datatrail-${found.siteDomain.replace(/[^\w.-]/g, '_')}-${found.startedAt.slice(0, 10)}.html"`,
+        'content-disposition': `attachment; filename="${reportName(found)}"`,
         'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'",
         'cache-control': 'no-store',
       });

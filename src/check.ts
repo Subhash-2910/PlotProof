@@ -36,7 +36,7 @@ export async function checkPolicy(scan: Scan, ai: AiReader | null): Promise<Poli
     usedAi,
     note,
     claims,
-    findings: compare(scan.contacts, claims, disclosures),
+    findings: compare(scan.contacts, claims, disclosures, scan.freshVisit),
     disclosures,
   };
 }

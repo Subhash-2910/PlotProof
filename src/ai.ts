@@ -69,6 +69,7 @@ const SERVICES: Service[] = [
         'x-api-key': key,
         'anthropic-version': '2026-10-21',
         'anthropic-beta': 'server-side-fallback-2026-07-01',
+        'anthropic-dangerous-direct-browser-access': 'true', // the extension calls from the person's own browser
       },
       body: {
         model,
@@ -123,7 +124,7 @@ const SERVICES: Service[] = [
 ];
 
 /** Uses the first key it finds. Returns null when there is none, and the basic reader takes over. */
-export function createAiReader(env: NodeJS.ProcessEnv, fetcher: typeof fetch = fetch): AiReader | null {
+export function createAiReader(env: Record<string, string | undefined>, fetcher: typeof fetch = fetch): AiReader | null {
   const service = SERVICES.find(({ keyName }) => env[keyName]?.trim());
   if (!service) return null;
   const key = env[service.keyName]!.trim();

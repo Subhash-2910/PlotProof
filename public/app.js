@@ -1,3 +1,5 @@
+import * as backend from './backend.js';
+
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -36,7 +38,8 @@ const SLOTS = RINGS.flatMap(({ count, rx, ry, label }, ring) =>
 
 /** What is on screen. `contacts` maps domain to contact, in order of arrival. */
 let view = { scan: null, site: '', scanning: false, readingPolicy: false, contacts: new Map(), selected: null };
-let stream = null;
+/** Ends the scan that is running, or null. */
+let closeStream = null;
 
 function make(tag, props = {}, ...children) {
   const element = Object.assign(document.createElement(tag), props);
@@ -139,8 +142,12 @@ function renderHeadline() {
     else if (!tracking) $('subline').textContent = lead + 'None of them is on our list of ad, analytics and marketing domains.';
     else $('subline').textContent = `${lead}${tracking} of them ${tracking === 1 ? 'is' : 'are'} mostly used for ads, analytics or marketing.`;
   }
-  $('caveat').hidden = scanning || !statusReason;
-  $('caveat').textContent = statusReason ?? '';
+  const caveat = statusReason ?? (scan && !scan.freshVisit
+    ? 'This was not a private visit. The site may have remembered you or an earlier cookie choice.'
+    : null);
+  $('caveat').hidden = scanning || !caveat;
+  $('caveat').textContent = caveat ?? '';
+  $('watching').hidden = !scanning;
 }
 
 function countMismatches(scan) {
@@ -154,7 +161,7 @@ function renderCheck() {
   if (!usable) return;
 
   const { check, policy } = scan;
-  $('report').href = `/api/scans/${scan.id}/report`;
+  Object.assign($('report'), backend.reportLink(scan));
   const source = policy?.source === 'pasted' ? 'the text you pasted' : (policy?.url ?? '');
   $('check-source').textContent = check
     ? [`Compared with ${source}. Read by: ${check.reader}.`, check.note].filter(Boolean).join(' ')
@@ -229,8 +236,13 @@ function showScan(scan) {
   document.title = `${scan.siteDomain} | DataTrail`;
 }
 
-function showMessage(text) {
-  $('message').textContent = text ?? '';
+/** Each action is a button: { label, run } or { label, scan: [url, options] }. */
+function showMessage(text, actions = []) {
+  $('message').replaceChildren(text ?? '', ...actions.map(({ label, run, scan }) => {
+    const button = make('button', { type: 'button', textContent: label });
+    button.addEventListener('click', () => (scan ? startScan(...scan) : run()));
+    return button;
+  }));
   $('message').hidden = !text;
 }
 
@@ -239,21 +251,9 @@ function setBusy(busy) {
   $('scan-button').textContent = busy ? 'Scanning' : 'Scan';
 }
 
-async function api(path, options) {
-  let response;
-  try {
-    response = await fetch(path, options);
-  } catch {
-    throw new Error('DataTrail is not running. Start it with "npm start" and try again.');
-  }
-  const body = await response.json();
-  if (!response.ok) throw new Error(body.error);
-  return body;
-}
-
 function stop(message) {
-  stream?.close();
-  stream = null;
+  closeStream?.();
+  closeStream = null;
   setBusy(false);
   if (message) {
     $('result').hidden = true;
@@ -262,49 +262,40 @@ function stop(message) {
   }
 }
 
-async function startScan(url) {
+async function startScan(url, options) {
   showMessage(null);
   setBusy(true);
-  let jobId;
   try {
-    ({ jobId } = await api('/api/scans', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ url }),
-    }));
+    closeStream = await backend.start(url, onScanEvent, options);
   } catch (error) {
     setBusy(false);
-    showMessage(error.message);
-    $('url').focus();
+    showMessage(error.message, error.actions);
     return;
   }
+  if (view.site !== url && !view.scanning) begin(url, true);
+}
 
-  begin(url, true);
-  stream = new EventSource(`/api/jobs/${jobId}/events`);
-  stream.onmessage = ({ data }) => {
-    const event = JSON.parse(data);
-    if (event.type === 'started') begin(event.siteDomain, true);
-    if (event.type === 'contact') {
-      addContact(event.contact, true);
-      renderHeadline();
-    }
-    if (event.type === 'reading-policy') {
-      view.readingPolicy = true;
-      renderHeadline();
-    }
-    if (event.type === 'error') stop(event.message);
-    if (event.type === 'finished') {
-      stop();
-      showScan(event.scan);
-      history.replaceState(null, '', `#${event.scan.id}`);
-      loadSaved();
-    }
-  };
-  stream.onerror = () => stop('The connection to DataTrail was lost. Start the scan again.');
+function onScanEvent(event) {
+  if (event.type === 'started') begin(event.siteDomain, true);
+  if (event.type === 'contact') {
+    addContact(event.contact, true);
+    renderHeadline();
+  }
+  if (event.type === 'reading-policy') {
+    view.readingPolicy = true;
+    renderHeadline();
+  }
+  if (event.type === 'error') stop(event.message);
+  if (event.type === 'finished') {
+    stop();
+    showScan(event.scan);
+    history.replaceState(null, '', `#${event.scan.id}`);
+    loadSaved();
+  }
 }
 
 async function loadSaved() {
-  const scans = await api('/api/scans').catch(() => []);
+  const scans = await backend.list().catch(() => []);
   $('saved').hidden = !scans.length;
   $('saved-list').replaceChildren(...scans.map((scan) => make('li', {}, pickBox(scan), make('a', { href: `#${scan.id}` },
     make('strong', { textContent: scan.siteDomain }),
@@ -338,7 +329,7 @@ function updateCompareButton() {
 }
 
 async function showComparison(ids) {
-  const scans = await Promise.all(ids.slice(0, MAX_COMPARE).map((id) => api(`/api/scans/${encodeURIComponent(id)}`)));
+  const scans = await Promise.all(ids.slice(0, MAX_COMPARE).map((id) => backend.get(id)));
   $('intro').hidden = true;
   $('result').hidden = true;
   $('comparison').hidden = false;
@@ -392,11 +383,7 @@ async function comparePasted(text) {
   $('paste-button').disabled = true;
   showMessage(null);
   try {
-    const updated = await api(`/api/scans/${scan.id}/policy`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ text }),
-    });
+    const updated = await backend.setPolicy(scan.id, text);
     $('policy-text').value = '';
     if (view.scan?.id === scan.id) showScan(updated);
     loadSaved();
@@ -410,11 +397,11 @@ async function comparePasted(text) {
 
 async function openFromAddress() {
   const id = location.hash.slice(1);
-  if (!id || stream) return;
+  if (!id || closeStream) return;
   showMessage(null);
   try {
     if (id.startsWith('compare=')) return await showComparison(id.slice(8).split(','));
-    showScan(await api(`/api/scans/${encodeURIComponent(id)}`));
+    showScan(await backend.get(id));
     scrollTo(0, 0);
   } catch (error) {
     showMessage(error.message);
@@ -423,7 +410,7 @@ async function openFromAddress() {
 
 $('scan-form').addEventListener('submit', (event) => {
   event.preventDefault();
-  if (!stream) startScan($('url').value);
+  if (!$('scan-button').disabled) startScan($('url').value);
 });
 $('paste-form').addEventListener('submit', (event) => {
   event.preventDefault();
@@ -437,4 +424,10 @@ $('legend').append(...Object.entries(CATEGORIES).map(([category, name]) =>
   make('li', { className: category }, make('span', { className: 'dot' }), name)));
 
 loadSaved();
-openFromAddress();
+const requested = backend.requestedSite?.();
+if (requested) {
+  $('url').value = requested;
+  startScan(requested);
+} else {
+  openFromAddress();
+}

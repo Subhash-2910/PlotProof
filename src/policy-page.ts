@@ -8,6 +8,7 @@ const MIN_POLICY_TEXT = 400;
 export function choosePolicyLink(links: { href: string; text: string }[]): string | null {
   const score = ({ href, text }: { href: string; text: string }) => {
     if (!/^https?:/i.test(href)) return 0;
+    if (/\.(pdf|docx?)([?#]|$)/i.test(href)) return 0; // we only read web pages
     if (/(choices|settings|preferences|centre|center)/i.test(text)) return 0;
     if (/privacy\s*(policy|notice|statement)/i.test(text)) return 3;
     if (/privacy[-_ ]*(policy|notice|statement)/i.test(href)) return 2;
@@ -63,7 +64,7 @@ export async function readPolicyPage(browser: Browser, link: string | null, time
  * Runs inside the page. Includes collapsed sections, which innerText would leave out.
  * List items are split by one newline and other blocks by two, so lists can be told apart later.
  */
-function extractText(): string {
+export function extractText(): string {
   const skip = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'NAV', 'FOOTER', 'IFRAME', 'SELECT']);
   const inline = new Set(['A', 'ABBR', 'B', 'BDI', 'CITE', 'CODE', 'EM', 'FONT', 'I', 'LABEL', 'MARK', 'Q', 'S', 'SMALL', 'SPAN', 'STRONG', 'SUB', 'SUP', 'TIME', 'U']);
   const walk = (node: Node, inList: boolean): string => {

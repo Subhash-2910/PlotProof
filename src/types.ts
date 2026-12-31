@@ -104,6 +104,8 @@ export interface Scan {
   title: string | null;
   startedAt: string;
   watchedMs: number;
+  /** False when the site may remember the visitor, for example a cookie choice made earlier. */
+  freshVisit: boolean;
   status: ScanStatus;
   statusReason: string | null;
   firstPartyRequests: number;

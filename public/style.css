@@ -37,6 +37,9 @@ button:disabled { cursor: not-allowed; }
 
 main { padding: clamp(24px, 4vw, 48px) clamp(16px, 4vw, 48px) 64px; max-width: 1440px; margin: auto; }
 #message { margin-bottom: 24px; padding: 12px 16px; border-radius: 6px; background: #fbe6e1; color: #7d1d0c; }
+#message button { margin: 4px 0 0 12px; padding: 5px 14px; border: 1px solid currentColor; border-radius: 6px; background: var(--surface); color: inherit; font-weight: 600; }
+#watching { margin-top: 12px; }
+header nav { margin-left: auto; }
 #intro p { margin-top: 16px; max-width: 58ch; color: var(--muted); font-size: 1.1rem; }
 #headline { overflow-wrap: anywhere; }
 #subline { margin-top: 10px; color: var(--muted); }

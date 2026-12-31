@@ -1,20 +1,9 @@
 import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { isTracking } from './trackers.ts';
+import { summarize, type ScanSummary } from './summary.ts';
 import type { Scan } from './types.ts';
 
 const ID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/;
-
-export interface ScanSummary {
-  id: string;
-  siteDomain: string;
-  startedAt: string;
-  status: Scan['status'];
-  outside: number;
-  tracking: number;
-  /** Null when the policy was not checked. */
-  mismatches: number | null;
-}
 
 /** Saves each scan as one JSON file, so results can be reopened without visiting the site again. */
 export class ScanStore {
@@ -54,14 +43,6 @@ export class ScanStore {
     return scans
       .filter((scan) => scan !== null)
       .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
-      .map((scan) => ({
-        id: scan.id,
-        siteDomain: scan.siteDomain,
-        startedAt: scan.startedAt,
-        status: scan.status,
-        outside: scan.contacts.length,
-        tracking: scan.contacts.filter((contact) => isTracking(contact.category)).length,
-        mismatches: scan.check?.findings.filter((finding) => finding.status === 'possible-mismatch').length ?? null,
-      }));
+      .map(summarize);
   }
 }

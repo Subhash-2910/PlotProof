@@ -10,7 +10,7 @@
 </head>
 <body>
   <header>
-    <a class="brand" href="/">DataTrail</a>
+    <a class="brand" href="/index.html">DataTrail</a>
     <form id="scan-form" novalidate>
       <label for="url">Website to scan</label>
       <input id="url" name="url" type="text" inputmode="url" placeholder="example.com" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="message">
@@ -23,12 +23,13 @@
 
     <section id="intro">
       <h1>Does a website do what its privacy policy says?</h1>
-      <p>Enter a website above. DataTrail opens it in a temporary Chrome window, watches who it contacts, then reads its privacy policy and compares the two. It never clicks, types or signs in.</p>
+      <p>Enter a website above. DataTrail opens it in a private window, watches who it contacts, then reads its privacy policy and compares the two. It never clicks, types or signs in.</p>
     </section>
 
     <section id="result" hidden aria-labelledby="headline">
       <h1 id="headline" aria-live="polite"></h1>
       <p id="subline"></p>
+      <p id="watching" hidden>Checking this site in a separate window. It closes by itself, so please do not click in it.</p>
       <p id="caveat" hidden></p>
 
       <section id="check" hidden aria-labelledby="check-title">

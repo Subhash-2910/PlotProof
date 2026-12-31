@@ -25,6 +25,10 @@ ${domains.length ? `<p><strong>Domains:</strong> ${domains.map(html).join(', ')}
 </article>`;
 }
 
+export function reportName(scan: Scan): string {
+  return `datatrail-${scan.siteDomain.replace(/[^\w.-]/g, '_')}-${scan.startedAt.slice(0, 10)}.html`;
+}
+
 /** One self-contained page with no scripts and no outside links, so it can be shared or printed. */
 export function renderReport(scan: Scan): string {
   const { check, policy } = scan;
@@ -55,6 +59,7 @@ dt { color: #55625b; } dd { margin: 0 0 8px; overflow-wrap: anywhere; }
 <dt>When</dt><dd>${html(new Date(scan.startedAt).toUTCString())}, watched for ${seconds(scan.watchedMs)}</dd>
 <dt>Policy</dt><dd>${html(policy?.url ?? 'No address')}${policy?.source === 'pasted' ? ' (text pasted by the person who ran the scan)' : ''}</dd>
 <dt>Policy read by</dt><dd>${html(check?.reader ?? 'Not read')}</dd>
+<dt>Visit</dt><dd>${scan.freshVisit ? 'Private visit, as a new visitor' : 'Ordinary visit. The site may have remembered earlier choices.'}</dd>
 ${scan.statusReason ? `<dt>Warning</dt><dd>${html(scan.statusReason)}</dd>` : ''}
 </dl>
 <h2>Findings</h2>

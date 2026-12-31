@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright-core';
 import { parseScanUrl, siteDomain } from './domains.ts';
+import { explainLoadError, judgePage } from './outcome.ts';
 import { choosePolicyLink, readPolicyPage } from './policy-page.ts';
 import { Recorder } from './recorder.ts';
 import type { PolicyPage, Scan, ScanEvent, ScanStatus } from './types.ts';
@@ -13,9 +14,6 @@ export interface ScanOptions {
   /** Extra Chrome flags. The tests use this to keep every request on this machine. */
   chromeArgs?: string[];
 }
-
-const BLOCKED_STATUS = new Set([401, 403, 429, 503]);
-const MIN_VISIBLE_TEXT = 40;
 
 /**
  * Opens a page in a fresh, temporary Chrome profile and records who it contacts.
@@ -78,16 +76,7 @@ export async function scan(input: string, options: ScanOptions = {}): Promise<Sc
       finalUrl = landed.origin + landed.pathname;
       title = (await page.title()) || null;
       const text = await page.evaluate(() => document.body?.innerText.trim().length ?? 0);
-      if (BLOCKED_STATUS.has(code)) {
-        status = 'blocked';
-        statusReason = `The site refused the automated browser (HTTP ${code}).`;
-      } else if (code >= 400) {
-        status = 'failed';
-        statusReason = `The site answered with an error (HTTP ${code}).`;
-      } else if (text < MIN_VISIBLE_TEXT) {
-        status = 'blank';
-        statusReason = 'The page showed almost no text, so this scan may be incomplete.';
-      }
+      ({ status, statusReason } = judgePage(code, text));
       if (status === 'ok' || status === 'blank') {
         const links = await page.evaluate(() =>
           [...document.querySelectorAll('a[href]')].map((a) => ({ href: (a as HTMLAnchorElement).href, text: a.textContent ?? '' })));
@@ -98,7 +87,7 @@ export async function scan(input: string, options: ScanOptions = {}): Promise<Sc
       }
     } catch (error) {
       status = 'failed';
-      statusReason = explain(error);
+      statusReason = explainLoadError(error instanceof Error ? error.message : String(error));
     }
 
     const result: Scan = {
@@ -109,6 +98,7 @@ export async function scan(input: string, options: ScanOptions = {}): Promise<Sc
       title,
       startedAt: startedAt.toISOString(),
       watchedMs: watchedMs || Math.round(performance.now() - start),
+      freshVisit: true,
       status,
       statusReason,
       firstPartyRequests: recorder.firstPartyRequests,
@@ -121,12 +111,4 @@ export async function scan(input: string, options: ScanOptions = {}): Promise<Sc
   } finally {
     await browser.close();
   }
-}
-
-function explain(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
-  if (/Timeout/i.test(message)) return 'The page took too long to load.';
-  if (/ERR_NAME_NOT_RESOLVED/.test(message)) return 'No website was found at that address.';
-  const code = /net::(ERR_[A-Z\d_]+)/.exec(message)?.[1];
-  return code ? `The page could not be opened (${code}).` : 'The page could not be opened.';
 }
