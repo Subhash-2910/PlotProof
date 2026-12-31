@@ -1,6 +1,10 @@
 // Generated from src/passages.ts by "npm run build:extension".
 const MAX_LEAD = 300;
 const sentences = new Intl.Segmenter('en', { granularity: 'sentence' });
+/** The segmenter does not start a sentence at a lower-case brand name such as "boAt". */
+const BEFORE_BRAND = /(?<=[a-z)][.!?]) +(?=[a-z]+[A-Z])/;
+/** A line that is a statement of its own, or has its own label, does not belong to the list above it. */
+const OWN_STATEMENT = /^(?:[A-Z][\w ,&/-]{2,60}: ?[A-Z]|(?:[Ww]e|[Yy]ou|[Yy]our|[Oo]ur|[Tt]his|[Tt]hese|[Ii]f|[Bb]y|[Pp]lease|[Tt]he [Cc]ompany)\b)/;
 
 /**
  * Splits a policy into sentences. A list item keeps the line that introduces it,
@@ -22,10 +26,10 @@ export function splitPassages(text        )           {
       passages.push(line);
       continue;
     }
-    for (const { segment } of sentences.segment(line)) {
-      const sentence = segment.trim();
-      if (sentence) passages.push(lead ? `${lead} … ${sentence}` : sentence);
-    }
+    const parts = [...sentences.segment(line)].flatMap(({ segment }) => segment.trim().split(BEFORE_BRAND)).filter(Boolean);
+    parts.forEach((sentence, index) => {
+      passages.push(lead && index === 0 && !OWN_STATEMENT.test(sentence) ? `${lead} … ${sentence}` : sentence);
+    });
     leadUsed = true;
   }
   return [...new Set(passages)];

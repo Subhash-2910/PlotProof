@@ -22,6 +22,16 @@ export function choosePolicyLink(links: { href: string; text: string }[]): strin
   return best;
 }
 
+/** Common addresses to try when the front page has no link, for example because its footer loads only on scrolling. */
+export function commonPolicyAddresses(siteUrl: string): string[] {
+  return ['/privacy-policy', '/privacy', '/pages/privacy-policy'].map((path) => new URL(path, siteUrl).href);
+}
+
+/** Stricter than policyTextProblem, because a guessed address may show the front page or an error page. */
+export function isClearlyPolicy(text: string): boolean {
+  return (text.match(/\b(privacy|personal (data|information))\b/gi) ?? []).length >= 5;
+}
+
 /** Why this text cannot be checked, or null if it looks like an English privacy policy. */
 export function policyTextProblem(text: string): string | null {
   if (text.length < MIN_POLICY_TEXT) return 'The policy page had too little text to read.';

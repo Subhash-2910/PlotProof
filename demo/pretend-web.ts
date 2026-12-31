@@ -47,6 +47,11 @@ const PAGES: Record<string, { status?: number; html?: string; js?: string; locat
       <p>We use Mixpanel for analytics on every page, from the moment it opens. Mixpanel receives the pages you visit.</p>
       <p>We do not sell your personal data. We do not use advertising cookies. You can write to us to ask for a copy of your data at any time, and we will answer within thirty days.</p>`,
   },
+  // Its front page has no policy link, but the policy is at a common address.
+  'nolink.test/': { html: `<title>No link</title>${TEXT}` },
+  'nolink.test/privacy': {
+    html: `<title>Privacy</title><h1>Privacy policy</h1><p>${'This privacy policy covers your personal data. '.repeat(12)}</p><p>We do not use tracking cookies.</p>`,
+  },
   // Contacts an advertising company only when it remembers an earlier visit.
   'memory.test/': {
     html: `<title>Memory</title>${TEXT}<script>

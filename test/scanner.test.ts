@@ -57,6 +57,10 @@ describe('scanning a fake site in Chrome', { concurrency: 3, timeout: 60_000 }, 
     assert.ok(!check!.findings.some((f) => f.status === 'possible-mismatch' || f.status === 'not-mentioned'));
   });
 
+  test('tries common addresses when the front page has no link', async () => {
+    assert.equal((await run('http://nolink.test')).policy?.url, 'http://nolink.test/privacy');
+  });
+
   test('says so when there is no policy link', async () => {
     const result = await run('http://quiet.test');
     assert.match(result.policy!.problem!, /no link/);

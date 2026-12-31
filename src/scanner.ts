@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright-core';
 import { parseScanUrl, siteDomain } from './domains.ts';
 import { explainLoadError, judgePage } from './outcome.ts';
-import { choosePolicyLink, readPolicyPage } from './policy-page.ts';
+import { choosePolicyLink, commonPolicyAddresses, isClearlyPolicy, readPolicyPage } from './policy-page.ts';
 import { Recorder } from './recorder.ts';
 import type { PolicyPage, Scan, ScanEvent, ScanStatus } from './types.ts';
 
@@ -84,6 +84,12 @@ export async function scan(input: string, options: ScanOptions = {}): Promise<Sc
         if (link) onEvent?.({ type: 'reading-policy' });
         await context.close();
         policy = await readPolicyPage(browser, link, loadTimeoutMs);
+        for (const address of link ? [] : commonPolicyAddresses(finalUrl)) {
+          const guess = await readPolicyPage(browser, address, loadTimeoutMs);
+          if (!guess.text || !isClearlyPolicy(guess.text)) continue;
+          policy = guess;
+          break;
+        }
       }
     } catch (error) {
       status = 'failed';

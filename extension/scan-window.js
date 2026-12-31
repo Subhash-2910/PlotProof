@@ -1,6 +1,6 @@
 import { parseScanUrl, siteDomain } from './lib/domains.js';
 import { explainLoadError, judgePage } from './lib/outcome.js';
-import { choosePolicyLink, extractText, policyTextProblem } from './lib/policy-page.js';
+import { choosePolicyLink, commonPolicyAddresses, extractText, isClearlyPolicy, policyTextProblem } from './lib/policy-page.js';
 import { Recorder } from './lib/recorder.js';
 
 const LOAD_TIMEOUT_MS = 25_000;
@@ -54,7 +54,10 @@ export async function scanInWindow(input, { ordinary = false, watchMs = 6000, on
   chrome.tabs.onRemoved.addListener(onRemoved);
 
   /** Runs a function inside the page and returns its result. */
-  const inPage = async (func) => (await chrome.scripting.executeScript({ target: { tabId }, func }))[0].result;
+  const inPage = async (func) => {
+    const frozen = wait(15_000).then(() => { throw new Error('Timeout'); }); // a page can be too busy to answer
+    return (await Promise.race([chrome.scripting.executeScript({ target: { tabId }, func }), frozen]))[0].result;
+  };
   const open = async (url) => {
     const loaded = pageReady(tabId);
     httpStatus = 0;
@@ -113,6 +116,12 @@ export async function scanInWindow(input, { ordinary = false, watchMs = 6000, on
       const link = choosePolicyLink(page.links);
       if (link) onEvent({ type: 'reading-policy' });
       policy = await readPolicy(link);
+      for (const address of link ? [] : commonPolicyAddresses(finalUrl)) {
+        const guess = await readPolicy(address);
+        if (!guess.text || !isClearlyPolicy(guess.text)) continue;
+        policy = guess;
+        break;
+      }
     }
   } catch (error) {
     status = 'failed';

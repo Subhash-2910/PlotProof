@@ -77,6 +77,7 @@ The rules are written in TypeScript in `src/`. `npm run build:extension` copies 
 - Requests made by a site's background service worker are not counted.
 - A contact shows that a connection was made. It does not prove that personal data was sent, or that a promise or a law was broken.
 - It cannot see what a company does with data on its own servers, so "we do not sell your data" is always marked as something it cannot check.
+- If the front page has no policy link, it tries three common addresses, such as `/privacy-policy`.
 - It reads English policies on ordinary web pages. It does not open PDFs or a separate cookie policy.
 - Known domains come from a small hand-written list. Others are shown as "not in our list" and are not judged.
 - One scan is one visit. Results can change with time, place and device.

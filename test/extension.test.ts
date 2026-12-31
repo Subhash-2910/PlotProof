@@ -89,6 +89,9 @@ describe('extension in Chrome', { concurrency: 2, timeout: 90_000 }, () => {
       assert.equal(blocked.status, 'blocked', blocked.statusReason);
       assert.match((await page.textContent('#headline'))!, /Could not scan/);
 
+      await type(page, 'http://nolink.test');
+      assert.equal((await finished(page)).policy.url, 'http://nolink.test/privacy');
+
       await type(page, 'localhost');
       await page.waitForSelector('#message:not([hidden])');
       assert.match((await page.textContent('#message'))!, /public website/);

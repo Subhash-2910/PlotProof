@@ -11,6 +11,8 @@ const NAMES                         = {
   Snap: /\b(Snap Inc|Snapchat)\b/,
   Amazon: /\b(Amazon|AWS)\b/,
   Segment: /\b(Twilio Segment|Segment\.(io|com))\b/,
+  Unruly: /\b(Unruly|Nexxen|RhythmOne)\b/,
+  Colombia: /\b(Colombia Online|Times Internet|clmbtech)\b/,
   Branch: /\b(Branch Metrics|branch\.io)\b/i,
   Amplitude: /\bAmplitude\b/,
   Sentry: /\bSentry\b/,
@@ -70,8 +72,15 @@ export function compare(contacts           , claims         , disclosures       
   judge('no-advertising', ads, 'Says it does not use advertising cookies or tools',
     `The page contacted ${count(ads)} used for advertising.`);
   if (freshVisit) {
-    judge('consent-first', active, 'Says tracking waits for your consent',
-      `The page contacted ${count(active)} used for ads, analytics or marketing before anything was clicked.`);
+    const said = claims.filter((claim) => claim.kind === 'consent-first');
+    const onlyAds = said.every(({ quote }) => /advertis|\bads?\b/i.test(quote) && !/cookie|track|analytic/i.test(quote));
+    if (onlyAds) {
+      judge('consent-first', ads, 'Says advertising waits for your consent',
+        `The page contacted ${count(ads)} used for advertising before anything was clicked. We cannot see whether personal data was included.`);
+    } else {
+      judge('consent-first', active, 'Says tracking waits for your consent',
+        `The page contacted ${count(active)} used for ads, analytics or marketing before anything was clicked.`);
+    }
   } else {
     const said = claims.filter((claim) => claim.kind === 'consent-first');
     if (said.length) {

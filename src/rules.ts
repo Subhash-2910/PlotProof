@@ -25,13 +25,16 @@ const USES: [ClaimKind, RegExp][] = [
 
 const REGION = /\b(where|if|as|when) (legally )?required\b|\b(EEA|EU|UK|European|California)\b/i;
 const EXCEPTIONS =
-  /\b(except|unless|other than|without (your|the user['’]s|obtaining)|for their (own )?|for money|for monetary)\b/i;
+  /\b(except|unless|other than|if|where|when|children|minors|for their|for money|for monetary)\b|\bwithout\b[^.;]{0,40}\b(consent|permission|approval)\b|\bfor\b[^.;]{0,60}\b(purposes?|marketing|advertising)\b/i;
+/** "Please do not share your password" is advice to the visitor, not a promise by the site. */
+const ADVICE = new RegExp(String.raw`^${NOT}|\bplease\b|\byou (?:should|must|shall|agree|will|may|can|do)\b[^.;]{0,80}${NOT}`, 'i');
 
 export function readWithRules(passages: string[]): Claim[] {
   const claims: Claim[] = [];
   for (const quote of passages) {
     const conditional = REGION.test(quote) || EXCEPTIONS.test(quote);
     const denies: ClaimKind[] = [];
+    if (ADVICE.test(quote)) continue;
     if (NO_SALE.test(quote)) denies.push('no-sale');
     if (NO_SHARING.test(quote) && OUTSIDERS.test(quote)) denies.push('no-sharing');
     const consentFirst = CONSENT_FIRST.test(quote) && TRACKERS.test(quote);

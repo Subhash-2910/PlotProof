@@ -42,6 +42,19 @@ test('keeps the introducing line with each list item, and stops after the list',
   ]);
 });
 
+test('splits before lower-case brand names and frees statements from the list above', () => {
+  assert.deepEqual(splitPassages('Read their policies. boAt does not sell data.'), ['Read their policies.', 'boAt does not sell data.']);
+  assert.deepEqual(splitPassages('Consent is needed for:\nphotos\nYou can opt out of ads.'), [
+    'Consent is needed for:', 'Consent is needed for: … photos', 'You can opt out of ads.',
+  ]);
+});
+
+test('a list item with its own label stands alone', () => {
+  assert.deepEqual(splitPassages('We disclose data when necessary to:\nobey the law\nAnalytics Partners: We share usage data.'), [
+    'We disclose data when necessary to:', 'We disclose data when necessary to: … obey the law', 'Analytics Partners: We share usage data.',
+  ]);
+});
+
 test('sends only relevant sentences and reports what did not fit', () => {
   const { kept, dropped } = selectRelevant(['Our office is in Pune.', 'We use cookies.', 'We share data with partners.'], 20);
   assert.deepEqual(kept, ['We use cookies.']);
@@ -62,6 +75,11 @@ test('basic rules read common sentences', () => {
     ['We do not use advertising cookies until you accept them.', ['consent-first', 'uses-advertising']],
     ['Where required by law, we only use analytics cookies with your consent.', ['consent-first?', 'uses-analytics']],
     ['We work with advertising partners.', ['uses-advertising']],
+    // From real policies: limited promises must never count as absolute ones.
+    ['The shop does not disclose your data to third parties for direct marketing purposes if you ask us not to.', ['no-sharing?']],
+    ['We do not use Personal Data for interest-based advertising without explicit consent.', ['no-advertising?']],
+    ['Please keep your login confidential and do not share it with anyone.', []],
+    ['Do not share your password with third parties.', []],
     // Sentences that must not be read as promises.
     ['We do not respond to Do Not Track signals.', []],
     ['We may share your data with third parties.', []],
@@ -101,6 +119,16 @@ describe('comparing a policy with behaviour', () => {
   test('an ordinary visit cannot judge a consent promise', async () => {
     const scan = { ...scanWith('We use advertising cookies only after you give consent.', [criteo]), freshVisit: false };
     assert.deepEqual((await checkPolicy(scan, null))!.findings.map((f) => f.status), ['cannot-check']);
+  });
+
+  test('a consent promise about ads covers only advertising domains', async () => {
+    const reader: AiReader = {
+      name: 'Test', maxChars: 1000,
+      read: async ([quote]) => [{ kind: 'consent-first', conditional: false, quote: quote! }],
+    };
+    const contacts = [criteo, contact('mixpanel.com', 'Mixpanel', 'analytics')];
+    const check = await checkPolicy(scanWith('We do not use data for interest-based advertising without explicit consent.', contacts), reader);
+    assert.deepEqual(check!.findings[0]!.domains, ['criteo.net']);
   });
 
   test('a tag manager alone does not break a consent promise', async () => {
